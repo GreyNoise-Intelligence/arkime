@@ -75,6 +75,7 @@ LOCAL int                    signatureIdField;
 LOCAL int                    severityField;
 
 LOCAL int                    suricataExpireSeconds;
+LOCAL int                    suricataSlopSeconds;
 
 SuricataHead_t alerts;
 
@@ -156,8 +157,8 @@ LOCAL void suricata_plugin_save(ArkimeSession_t *session, int UNUSED(final))
 
         if (item->hash != session->ses_hash ||
             item->ses != session->ses ||
-            session->firstPacket.tv_sec - 30 > item->timestamp ||
-            session->lastPacket.tv_sec + 30 < item->timestamp ||
+            session->firstPacket.tv_sec - suricataSlopSeconds > item->timestamp ||
+            session->lastPacket.tv_sec + suricataSlopSeconds < item->timestamp ||
             memcmp(session->sessionId, item->sessionId, item->sessionId[0]) != 0) {
 
             // This isn't the item we are looking for
@@ -492,6 +493,12 @@ void arkime_plugin_init()
 
     suricataAlertFile     = arkime_config_str(NULL, "suricataAlertFile", NULL);
     suricataExpireSeconds = arkime_config_int(NULL, "suricataExpireMinutes", 60, 10, 0xffffff) * 60;
+    /* Slop window (seconds) for matching a Suricata alert's timestamp against
+     * a session's firstPacket..lastPacket range. Default 30 preserves upstream
+     * behavior; widen to absorb timestamp drift from Suricata pseudo-packet
+     * alerts in offline mode. Capped at 1 day to prevent runaway mis-binding.
+     * (greynoise local patch — feat/configurable-suricata-slop) */
+    suricataSlopSeconds   = arkime_config_int(NULL, "suricataSlopSeconds", 30, 1, 86400);
 
     suricata_alerts_init();
 
